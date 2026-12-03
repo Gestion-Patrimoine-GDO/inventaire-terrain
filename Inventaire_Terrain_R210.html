@@ -237,6 +237,8 @@ input[data-k=fab]{text-transform:uppercase}
 .enreg.flash{animation:flash 1.2s ease}
 @keyframes flash{0%{opacity:0;transform:scale(.9)}20%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:none}}
 .f-pied .btn:disabled{opacity:.4}
+.pos-site{align-self:center;font:13px var(--mono);color:var(--gris);min-width:48px;text-align:center;flex:none}
+.pos-site b{color:var(--texte);font-size:15px}
 .champ .ipop{font-size:12px;color:var(--ambre);margin-top:3px}
 .champ.modif input,.champ.modif select{border-color:var(--teal);background:var(--teal-c)}
 .date-l{display:flex;gap:8px}
@@ -609,9 +611,6 @@ function rendreListe(){
   for (const s of IDX.sites.values()) corps += rendreNoeud(s, force);
   let html = `
   ${bandeauInstall()}
-  ${c.afaire
-     ? `<button class="btn-visite" id="bVisite"><span>▶</span><span><b>${faits ? "Continuer la visite" : "Démarrer la visite"}</b><small>${c.afaire} équipement${c.afaire>1?"s":""} à voir, un par un</small></span></button>`
-     : `<button class="btn-visite fini" id="bVisite"><span>✔</span><span><b>Tous les équipements sont vus</b><small>${c.incomplets ? c.incomplets + " incomplet(s) · " : ""}Touchez ici pour envoyer le retour</small></span></button>`}
   <div class="outils">
     <input class="recherche" id="q" type="search" placeholder="🔍 Rechercher un équipement…" value="${esc(recherche)}">
     <button class="btn teal btn-plus" id="bAjout" aria-label="Ajouter un équipement">＋</button>
@@ -630,7 +629,6 @@ function rendreListe(){
   document.querySelectorAll("[data-ajout]").forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); dialogueNouveau(b.dataset.ajout); });
   $("#bAjout").onclick = () => dialogueNouveau();
   const bE = $("#bEnvoi"); if (bE) bE.onclick = verifierPuisEnvoyer;
-  $("#bVisite").onclick = () => c.afaire ? demarrerVisite() : ecranFin();
   const bI = $("#bInst"); if (bI) bI.onclick = installer;
   const bIF = $("#bInstF"); if (bIF) bIF.onclick = () => { localStorage.setItem("gdo_inv_bandeau_ferme", "1"); rendreListe(); };
   const bT = $("#bTout"), bR = $("#bRien");
@@ -647,10 +645,14 @@ const unite = u => UNITES[u] || (u && u !== "UNITE" ? u.toLowerCase() : "");
 const libelleSansUnite = d => d.replace(/\s*\((en\s+)?[^()]{1,12}\)\s*$/i, "");
 const SEUIL_RECHERCHE = 20;   // au-delà : liste avec recherche plutôt que menu déroulant
 
-function prochainAFaire(eid){
-  const i = ordreCourant.indexOf(eid), n = ordreCourant.length;
-  for (let k = 1; k < n; k++) { const id = ordreCourant[(i + k + n) % n]; if (id !== eid && !statutEq(IDX.parId[id])) return id; }
-  return null;   // plus rien à voir : écran de fin
+/* Précédent / Suivant : on suit l'ordre de la liste (arborescence), sans jamais changer de site */
+function ordreDuSite(eid){
+  const site = IDX.parId[eid].site;
+  return ordreCourant.filter(id => IDX.parId[id] && IDX.parId[id].site === site);
+}
+function voisin(eid, d){
+  const o = ordreDuSite(eid), i = o.indexOf(eid);
+  return i >= 0 && o[i + d] ? o[i + d] : null;
 }
 
 function ouvrirFiche(eid){
@@ -659,8 +661,10 @@ function ouvrirFiche(eid){
   const s = S.saisies[eid] || {st:"", v:{}, com:""};
   const nv = e.nv ? S.nouveaux.find(n => n.id === eid) : null;
   const st = e.nv ? "present" : s.st;
-  const pos = ordreCourant.indexOf(eid);
-  const suiv = prochainAFaire(eid);
+  if (!ordreCourant.includes(eid)) ordreCourant = IDX.tous.map(x => x.eid);
+  const oSite = ordreDuSite(eid), pos = oSite.indexOf(eid);
+  const suiv = voisin(eid, 1);
+  sitesOuverts.add(e.site);
   const at = attributsType(e.type);
 
   let h = `<div class="f-head">
@@ -715,10 +719,10 @@ function ouvrirFiche(eid){
     ${nbPlus ? `<button class="plus" id="bAutres">＋ Plus d'infos (facultatif)</button>
       <div class="carte hidden" id="zAutres"><h3>Infos complémentaires <span class="compte">facultatif</span></h3><div class="champs">${plus}</div></div>` : ""}
   </div>`;
-  h += `<div class="carte"><h3>Commentaire</h3><div class="champ large"><textarea id="com" rows="3" placeholder="Observation, état, anomalie…">${esc(s.com||"")}</textarea></div></div>`;
   h += `</div><div class="f-pied">
     <button class="btn sec" id="fPrec" ${pos<=0?"disabled":""}>‹ Précédent</button>
-    <button class="btn prim" id="fOk">${suiv ? "Suivant ›" : "Terminer ✔"}</button></div>`;
+    <span class="pos-site"><b>${pos+1}</b>/${oSite.length}</span>
+    <button class="btn prim" id="fOk">${suiv ? "Suivant ›" : "Fin du site ✔"}</button></div>`;
 
   const F = $("#fiche");
   F.innerHTML = h; F.classList.remove("hidden"); F.scrollTop = 0;
@@ -817,8 +821,15 @@ function poserValeur(e, col, val){
 function brancherFiche(e){
   const F = $("#fiche");
   const fermer = () => { F.classList.add("hidden"); F.innerHTML = ""; document.body.style.overflow = ""; ficheCourante = null; rendreListe(); };
-  const precedent = () => { const i = ordreCourant.indexOf(e.eid); if (i > 0) ouvrirFiche(ordreCourant[i-1]); };
-  const suivant = () => { const n = prochainAFaire(e.eid); if (n) ouvrirFiche(n); else { ficheCourante = null; ecranFin(); } };
+  const finDuSite = () => {
+    const reste = IDX.tous.filter(x => x.site === e.site && !statutEq(x)).length;
+    fermer();
+    const d = [...document.querySelectorAll("details.site")].find(x => x.dataset.p === e.site);
+    if (d) d.scrollIntoView({block:"start"});
+    toast(reste ? `${e.site} : encore ${reste} équipement${reste>1?"s":""} à faire (point blanc)` : `${e.site} : tous les équipements sont faits ✔`, 3500);
+  };
+  const precedent = () => { const p = voisin(e.eid, -1); if (p) ouvrirFiche(p); };
+  const suivant = () => { const n = voisin(e.eid, 1); if (n) ouvrirFiche(n); else finDuSite(); };
   $("#fRet").onclick = fermer;
   $("#fPrec").onclick = precedent;
   $("#fOk").onclick = suivant;
@@ -832,10 +843,9 @@ function brancherFiche(e){
     sauver(true);
     if ((s.st === "absent" || s.st === "introuvable") && avant !== s.st) {
       // rien d'autre à saisir : on passe au suivant
-      const n = prochainAFaire(e.eid);
+      const n = voisin(e.eid, 1);
       toast(`${s.st === "absent" ? "Absent" : "Introuvable"} enregistré${n ? " · équipement suivant" : ""}`);
       if (n) { ouvrirFiche(n); return; }
-      ficheCourante = null; ecranFin(); return;
     }
     const y = F.scrollTop; ouvrirFiche(e.eid); F.scrollTop = y;
     if (s.st === "present") marquerEnregistre();
@@ -888,8 +898,6 @@ function brancherFiche(e){
     if (!on) b.classList.add("on");
     poserValeur(e, g.dataset.col, on ? "" : b.dataset.v);
   }));
-  const com = $("#com");
-  com.addEventListener("input", () => { const s = saisie(e.eid); s.com = com.value; s.ts = new Date().toISOString(); sauver(); marquerEnregistre(); });
   const bA = $("#bAutres");
   if (bA) bA.onclick = () => { const z = $("#zAutres"); z.classList.toggle("hidden"); bA.textContent = z.classList.contains("hidden") ? "＋ Plus d'infos (facultatif)" : "－ Masquer les infos complémentaires"; };
   if (e.nv) {
@@ -984,13 +992,7 @@ function completude(e){
 const STATUTS = {EXPLOITE:"En service", PROJET:"En projet", HORS_SERVICE:"Hors service", "HORS SERVICE":"Hors service", ARRETE:"À l'arrêt", DEMOLI:"Démoli", REBUT:"Au rebut"};
 const libStatut = s => STATUTS[s] || (s ? s.charAt(0) + s.slice(1).toLowerCase() : "");
 
-/* ====== visite guidée ====== */
-function demarrerVisite(){
-  filtre = "tous"; recherche = "";
-  rendreListe();
-  const premier = ordreCourant.find(id => !statutEq(IDX.parId[id]));
-  if (premier) ouvrirFiche(premier); else ecranFin();
-}
+/* ====== bilan avant envoi ====== */
 function bilan(){
   const b = {afaire:[], partiel:[], complet:0, absent:0, introuvable:0};
   for (const e of IDX.tous) {
@@ -1002,33 +1004,6 @@ function bilan(){
   }
   return b;
 }
-function ecranFin(){
-  const b = bilan();
-  const F = $("#fiche");
-  const ligne = e => { const c = completude(e); return `<div class="eq st-partiel" data-revoir="${esc(e.eid)}"><span class="pastille"></span>
-      <div class="d"><div class="l1">${esc(e.desc)}</div><div class="l2">${esc(e.bloc)} · ${c.f}/${c.t} infos</div></div><span class="chev-eq">›</span></div>`; };
-  F.innerHTML = `<div class="f-head"><button class="btn-ico" id="fRet" aria-label="Retour à la liste">←</button>
-      <div class="t"><b>${b.afaire.length ? "Visite presque finie" : "Visite terminée"}</b><small>${esc(S.lot.perimetre || S.lot.nom)}</small></div></div>
-    <div class="f-body fin">
-      <div class="fin-ico">${b.afaire.length ? "👍" : "🎉"}</div>
-      <h2>${b.afaire.length ? `Encore ${b.afaire.length} équipement${b.afaire.length>1?"s":""} à voir` : "Bravo, tous les équipements sont vus !"}</h2>
-      <div class="bilan">
-        <div><b style="color:var(--teal)">${b.complet}</b><small>complets</small></div>
-        <div><b style="color:var(--ambre)">${b.partiel.length}</b><small>incomplets</small></div>
-        <div><b style="color:var(--rouge)">${b.absent + b.introuvable}</b><small>absents / introuvables</small></div>
-      </div>
-      ${b.afaire.length ? `<button class="btn prim gros" id="bReprendre">▶ Continuer la visite</button>` : ""}
-      ${b.partiel.length ? `<div class="carte" style="text-align:left"><h3>À compléter si possible</h3>${b.partiel.map(ligne).join("")}</div>` : ""}
-      <button class="btn teal gros" id="bEnvoiFin">📤 Envoyer le retour</button>
-      <p class="aide-fin">Le fichier part par mail ou Teams. Tant qu'il n'est pas envoyé, la saisie reste uniquement sur cette tablette.</p>
-    </div>`;
-  F.classList.remove("hidden"); F.scrollTop = 0; document.body.style.overflow = "hidden";
-  const fermer = () => { F.classList.add("hidden"); F.innerHTML = ""; document.body.style.overflow = ""; rendreListe(); };
-  $("#fRet").onclick = fermer;
-  const bR = $("#bReprendre"); if (bR) bR.onclick = demarrerVisite;
-  $("#bEnvoiFin").onclick = envoyerRetour;
-  F.querySelectorAll("[data-revoir]").forEach(d => d.onclick = () => { filtre = "tous"; recherche = ""; rendreListe(); ouvrirFiche(d.dataset.revoir); });
-}
 function verifierPuisEnvoyer(){
   const b = bilan();
   if (!b.afaire.length && !b.partiel.length) return envoyerRetour();
@@ -1036,8 +1011,8 @@ function verifierPuisEnvoyer(){
     <p>${b.afaire.length ? `<b>${b.afaire.length}</b> équipement${b.afaire.length>1?"s":""} pas encore vu${b.afaire.length>1?"s":""}.<br>` : ""}
        ${b.partiel.length ? `<b>${b.partiel.length}</b> équipement${b.partiel.length>1?"s":""} incomplet${b.partiel.length>1?"s":""}.` : ""}</p>
     <p style="color:var(--gris);font-size:14px">Vous pouvez envoyer maintenant et renvoyer plus tard : le fichier le plus récent contiendra tout.</p>
-    <div class="actions" style="flex-wrap:wrap"><button class="btn sec" id="vRevoir">Terminer la visite</button><button class="btn teal" id="vEnvoi">Envoyer quand même</button></div>`);
-  $("#vRevoir").onclick = () => { fermerDialogue(); b.afaire.length ? demarrerVisite() : ecranFin(); };
+    <div class="actions" style="flex-wrap:wrap"><button class="btn sec" id="vRevoir">Voir ces équipements</button><button class="btn teal" id="vEnvoi">Envoyer quand même</button></div>`);
+  $("#vRevoir").onclick = () => { fermerDialogue(); filtre = b.afaire.length ? "afaire" : "incomplets"; recherche = ""; rendreListe(); window.scrollTo(0, 0); };
   $("#vEnvoi").onclick = () => { fermerDialogue(); envoyerRetour(); };
 }
 
@@ -1171,21 +1146,20 @@ function construireRetour(){
       if (s.pl) lienCtrl("Plaque illisible", e, "Plaque signalétique illisible ou absente");
       const cp = completude(e); if (cp.etat === "partiel") lienCtrl("Incomplet", e, `${cp.f}/${cp.t} informations essentielles renseignées`);
     }
-    if (s && s.com) lienCtrl("Commentaire", e, s.com);
   }
   // nouveaux équipements
   const colsUtil = new Set();
   for (const n of S.nouveaux) { const s = S.saisies[n.id]; if (s) Object.keys(s.v).forEach(c => colsUtil.add(c)); }
   const colsNv = hdr.filter(h => colsUtil.has(h) && h !== C.date);
   const nvH = ["Description BF0", "Bloc fonctionnel parent", "Arborescence", "Type Equipement", "Libellé Type d'équipement", "Libellé Famille d'équipements",
-               "Description de l'équipement", C.date, ...colsNv, "Commentaire"];
+               "Description de l'équipement", C.date, ...colsNv];
   const nvRows = [nvH];
   for (const n of S.nouveaux) {
     const s = S.saisies[n.id] || {v:{}}; const t = REF.types[n.type] || {};
     nvRows.push([n.site, n.bf, n.site+" / "+n.bloc, n.type, t.l||"", t.fl||"", n.desc, convertir(C.date, s.v[C.date]||"", s.an),
-                 ...colsNv.map(c => convertir(c, s.v[c] ?? "", "")), s.com||""]);
+                 ...colsNv.map(c => convertir(c, s.v[c] ?? "", ""))]);
   }
-  const ordre = ["Absent","Introuvable","Incomplet","Plaque illisible","Commentaire","Non visité"];
+  const ordre = ["Absent","Introuvable","Incomplet","Plaque illisible","Non visité"];
   const corps = ctrl.slice(1).sort((a,b) => ordre.indexOf(a[0]) - ordre.indexOf(b[0]));
   const wb = XLSX.utils.book_new();
   const w1 = XLSX.utils.aoa_to_sheet(r210); w1["!cols"] = hdr.map(h => ({wch: Math.min(40, Math.max(10, h.length*0.8))}));
@@ -1341,7 +1315,7 @@ function aide(){
   ouvrirDialogue(`<h3>Mode d'emploi</h3>
   <p><b>Au bureau</b> : chargez le R210, puis menu « Créer les liens terrain ». Envoyez à chaque agent le lien de son site par mail ou Teams.</p>
   <p><b>Avant de partir</b> : l'agent touche le lien sur la tablette, avec du réseau. Les équipements se chargent ; ensuite l'outil fonctionne sans réseau. Rouvrir le même lien plus tard reprend la saisie sans rien perdre.</p>
-  <p><b>Sur site</b> : ouvrez un équipement, indiquez s'il est présent, puis complétez la plaque et les caractéristiques. Les champs proposés sont les attributs IPOP du type, avec les listes de valeurs officielles. Chaque saisie est enregistrée immédiatement dans l'appareil. Une valeur déjà présente dans IPOP est pré-remplie ; si vous la changez, l'ancienne valeur s'affiche en orange.</p>
+  <p><b>Sur site</b> : ouvrez un équipement dans la liste, indiquez s'il est présent, puis complétez la plaque et les caractéristiques. « Suivant » passe à l'équipement d'en dessous dans la liste, sans jamais changer de site. Les champs proposés sont les attributs IPOP du type, avec les listes de valeurs officielles. Chaque saisie est enregistrée immédiatement dans l'appareil. Une valeur déjà présente dans IPOP est pré-remplie ; si vous la changez, l'ancienne valeur s'affiche en orange.</p>
   <p><b>Équipement manquant</b> : « ＋ ajouter ici » dans le bloc concerné.</p>
   <p><b>Au retour</b> : bouton « Envoyer le retour » : choisir Outlook ou Teams, le fichier est déjà joint. L'onglet R210 reprend les colonnes de l'export d'origine pour les équipements présents, prêt pour l'agent IPOP. Les onglets Nouveaux équipements et Contrôles listent le reste à traiter.</p>
   <p style="color:var(--ambre)"><b>Attention</b> : les saisies restent dans le navigateur de la tablette jusqu'à l'envoi. Ne pas vider les données du navigateur avant d'avoir envoyé le retour.</p>
