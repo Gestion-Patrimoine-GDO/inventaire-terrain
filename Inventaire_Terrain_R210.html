@@ -139,6 +139,19 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 .lien-l small{display:block;color:var(--gris);font-size:12px}
 .lien-l .btn{min-height:40px;padding:8px 12px}
 .lien-l.courant b{color:var(--bleu)}
+.lien-l.choix{cursor:pointer}
+.lien-l.choix input{width:24px;height:24px;flex:none;accent-color:var(--bleu);margin:0 4px 0 0}
+.lien-l.choix.coche{background:var(--bleu-c)}
+.sel-tete{display:flex;align-items:center;gap:8px;margin:4px 0 6px}
+.sel-tete input[type=search]{flex:1;min-width:0;border:1px solid var(--bord);border-radius:10px;padding:9px 12px;min-height:42px}
+.sel-tete .btn{min-height:42px;padding:8px 12px;white-space:nowrap}
+.sel-liste{max-height:46vh;overflow:auto;border-bottom:1px solid var(--bord)}
+.sel-pied{position:sticky;bottom:0;background:var(--carte,#fff);padding:12px 0 4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sel-pied .resume{flex:1 1 100%;font-size:14px;color:var(--gris)}
+.sel-pied .btn.prim{flex:1}
+.sel-pied .btn:disabled{opacity:.45;cursor:not-allowed}
+.lot-complet{margin-top:14px;font-size:13px;color:var(--gris);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lot-complet .btn{min-height:36px;padding:6px 10px;font-size:13px}
 .barre-envoi{position:sticky;bottom:12px;display:flex;justify-content:center;margin-top:16px}
 .barre-envoi .btn{box-shadow:0 6px 20px rgba(13,148,136,.35);min-width:260px;font-size:16px}
 .agent{background:var(--teal-c);border:1px solid #B9E3DE;border-radius:14px;padding:16px;max-width:560px;margin:10px auto 0;text-align:left}
@@ -1216,35 +1229,94 @@ async function dialogueLiens(){
   iUrl.onchange = () => { localStorage.setItem(CLE_URL, iUrl.value.trim()); remplir(); };
   async function remplir(){
     if (!urlOutil()) { $("#zLiens").innerHTML = `<div class="aide" style="color:var(--ambre)">Renseignez d'abord l'adresse de l'outil.</div>`; return; }
-    const lignes = [];
-    const entrees = [["", `Lot complet · ${S.rows.length} équipements`], ...sites.map(s => [s.nom, `${s.nom} · ${statsNoeud(s).t} équipements`])];
-    const liens = await Promise.all(entrees.map(([s]) => lienPour(s)));
-    entrees.forEach(([s, lib], i) => {
-      const ko = s === "" && sites.length > 1 && liens[i].length > 60000;
-      lignes.push(`<div class="lien-l"><div><b>${esc(lib)}</b><small>${liens[i].length > 60000 ? "lien très long : préférez un lien par site" : "message avec bouton cliquable"}</small></div>
-        <button class="btn prim" data-copie="${i}">Copier le message</button>${navigator.share ? `<button class="btn sec" data-partage="${i}">Partager</button>` : ""}</div>`);
+    const entrees = sites.map(s => ({nom:s.nom, nb:statsNoeud(s).t}));
+    const liens = await Promise.all(entrees.map(e => lienPour(e.nom)));
+    const choisis = new Set();
+    $("#zLiens").innerHTML = `
+      <div class="sel-tete">
+        <input type="search" id="sFiltre" placeholder="Filtrer les sites (nom, commune…)">
+        <button class="btn sec" id="sTout">Tout cocher</button>
+      </div>
+      <div class="sel-liste" id="sListe">${entrees.map((e, i) => `
+        <label class="lien-l choix" data-i="${i}" data-nom="${esc(e.nom.toLowerCase())}">
+          <input type="checkbox" data-coche="${i}">
+          <div><b>${esc(e.nom)}</b><small>${e.nb} équipements</small></div>
+        </label>`).join("")}</div>
+      <div class="sel-pied">
+        <div class="resume" id="sResume"></div>
+        <button class="btn prim" id="sCopier">Copier le message</button>
+        ${navigator.share ? `<button class="btn sec" id="sPartager">Partager</button>` : ""}
+      </div>
+      <div class="lot-complet">Ou tout le lot dans un seul lien (${S.rows.length} équipements) :
+        <button class="btn sec" id="sLot">Copier le lot complet</button></div>`;
+
+    const visibles = () => [...document.querySelectorAll("#sListe .choix")].filter(l => !l.classList.contains("hidden"));
+    function maj(){
+      document.querySelectorAll("#sListe .choix").forEach(l => {
+        const i = +l.dataset.i, c = choisis.has(i);
+        l.classList.toggle("coche", c); l.querySelector("input").checked = c;
+      });
+      const nbEq = [...choisis].reduce((t, i) => t + entrees[i].nb, 0);
+      $("#sResume").innerHTML = choisis.size
+        ? `<b>${choisis.size} site${choisis.size>1?"s":""}</b> coché${choisis.size>1?"s":""} · ${nbEq} équipements — un bouton par site dans le message`
+        : "Cochez les sites à envoyer.";
+      $("#sCopier").disabled = !choisis.size;
+      if ($("#sPartager")) $("#sPartager").disabled = !choisis.size;
+      const v = visibles();
+      $("#sTout").textContent = v.length && v.every(l => choisis.has(+l.dataset.i)) ? "Tout décocher" : "Tout cocher";
+    }
+    document.querySelectorAll("[data-coche]").forEach(cb => cb.onchange = () => {
+      const i = +cb.dataset.coche; cb.checked ? choisis.add(i) : choisis.delete(i); maj();
     });
-    $("#zLiens").innerHTML = lignes.join("");
-    document.querySelectorAll("[data-copie]").forEach(b => b.onclick = async () => {
-      const i = +b.dataset.copie, l = liens[i];
-      const nom = entrees[i][0] || S.lot.nom;
-      const nb = entrees[i][0] ? statsNoeud(IDX.sites.get(entrees[i][0])).t : S.rows.length;
-      // message prêt à coller : le long lien est caché derrière un bouton cliquable
+    $("#sFiltre").oninput = e => {
+      const q = e.target.value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+      document.querySelectorAll("#sListe .choix").forEach(l => {
+        const n = l.dataset.nom.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+        l.classList.toggle("hidden", !!q && !n.includes(q));
+      });
+      maj();
+    };
+    $("#sTout").onclick = () => {
+      const v = visibles(), tous = v.length && v.every(l => choisis.has(+l.dataset.i));
+      v.forEach(l => tous ? choisis.delete(+l.dataset.i) : choisis.add(+l.dataset.i));
+      maj();
+    };
+
+    // message prêt à coller : les longs liens sont cachés derrière des boutons cliquables
+    async function copierMessage(items){
+      const total = items.reduce((t, x) => t + x.nb, 0);
+      const intro = items.length === 1
+        ? `Inventaire terrain à compléter : <b>${esc(items[0].nom)}</b> (${items[0].nb} équipements).`
+        : `Inventaires terrain à compléter : <b>${items.length} sites</b> (${total} équipements). Un bouton par site :`;
+      const boutons = items.map(x => `<p style="margin:8px 0"><a href="${x.lien}" style="display:inline-block;background:#1B6FE8;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">📋 Ouvrir l'inventaire ${esc(x.nom)}</a>${items.length > 1 ? ` <span style="color:#64748B;font-size:13px">${x.nb} équipements</span>` : ""}</p>`).join("");
       const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0F172A">
-        <p>Inventaire terrain à compléter : <b>${esc(nom)}</b> (${nb} équipements).</p>
-        <p><a href="${l}" style="display:inline-block;background:#1B6FE8;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">📋 Ouvrir l'inventaire ${esc(nom)}</a></p>
-        <p style="color:#64748B;font-size:13px">Touchez le bouton sur la tablette, avec du réseau. Une fois ouvert, l'inventaire fonctionne sans réseau.<br>Quand vous avez fini : bouton vert « Envoyer le retour ».</p></div>`;
-      const texte = `Inventaire terrain à compléter : ${nom} (${nb} équipements).\nOuvrir l'inventaire : ${l}`;
+        <p>${intro}</p>${boutons}
+        <p style="color:#64748B;font-size:13px">Touchez le bouton sur la tablette, avec du réseau. Une fois ouvert, l'inventaire fonctionne sans réseau.${items.length > 1 ? "<br>Touchez chaque bouton une fois : chaque site apparaît ensuite dans la liste des inventaires de la tablette." : ""}<br>Quand vous avez fini : bouton vert « Envoyer le retour ».</p></div>`;
+      const texte = (items.length === 1
+        ? `Inventaire terrain à compléter : ${items[0].nom} (${items[0].nb} équipements).\n`
+        : `Inventaires terrain à compléter : ${items.length} sites (${total} équipements).\n`)
+        + items.map(x => `Ouvrir l'inventaire ${x.nom} : ${x.lien}`).join("\n");
       try {
         await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([html], {type:"text/html"}), "text/plain": new Blob([texte], {type:"text/plain"})})]);
-        toast("Message copié : collez-le dans un mail ou Teams (Ctrl+V)", 3500);
+        toast(`Message copié (${items.length} site${items.length>1?"s":""}) : collez-le dans un mail ou Teams (Ctrl+V)`, 3500);
       } catch(e){
-        try { await navigator.clipboard.writeText(l); toast("Lien copié"); } catch(e2){ prompt("Copiez ce lien :", l); }
+        try { await navigator.clipboard.writeText(texte); toast("Liens copiés"); } catch(e2){ prompt("Copiez ce texte :", texte); }
       }
-    });
-    document.querySelectorAll("[data-partage]").forEach(b => b.onclick = () => {
-      const i = +b.dataset.partage; navigator.share({title:"Inventaire terrain – " + (entrees[i][0] || S.lot.nom), text:"Ouvrez ce lien sur la tablette pour faire l'inventaire :", url:liens[i]}).catch(()=>{});
-    });
+    }
+    const selection = () => [...choisis].sort((a, b) => a - b).map(i => ({...entrees[i], lien:liens[i]}));
+    $("#sCopier").onclick = () => { if (choisis.size) copierMessage(selection()); };
+    if ($("#sPartager")) $("#sPartager").onclick = () => {
+      const it = selection(); if (!it.length) return;
+      const titre = "Inventaire terrain – " + (it.length === 1 ? it[0].nom : it.length + " sites");
+      if (it.length === 1) navigator.share({title:titre, text:"Ouvrez ce lien sur la tablette pour faire l'inventaire :", url:it[0].lien}).catch(()=>{});
+      else navigator.share({title:titre, text:"Ouvrez chaque lien sur la tablette pour faire l'inventaire :\n\n" + it.map(x => `${x.nom} :\n${x.lien}`).join("\n\n")}).catch(()=>{});
+    };
+    $("#sLot").onclick = async () => {
+      const l = await lienPour("");
+      if (l.length > 60000 && sites.length > 1) toast("Lien très long : préférez cocher les sites", 3500);
+      copierMessage([{nom:S.lot.nom, nb:S.rows.length, lien:l}]);
+    };
+    maj();
   }
   remplir();
 }
