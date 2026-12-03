@@ -95,7 +95,7 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 .site>summary{padding:12px 14px;display:flex;align-items:center;gap:10px;min-height:60px}
 .site[open]>summary{border-bottom:1px solid var(--bord);background:#FBFCFE}
 .s-t{flex:1;min-width:0;display:flex;flex-direction:column}
-.s-t .nom{font:600 16px var(--titre)}
+.s-t .nom{font:600 16px var(--titre);color:var(--rouge)}
 .s-sous{font-size:12px;color:var(--gris)}
 .s-corps{padding:6px 8px 10px 10px}
 
@@ -109,8 +109,8 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 .noeud.niv2 .n-ico{border-radius:50%}
 .noeud.niv3 .n-ico{transform:rotate(45deg);border-radius:1px}
 .n-t{flex:1;min-width:0;display:flex;flex-direction:column}
-.n-nom{font-weight:600;font-size:15px}
-.noeud.niv2 .n-nom,.noeud.niv3 .n-nom{font-weight:600;font-size:14px;color:#1E293B}
+.n-nom{font-weight:600;font-size:15px;color:var(--rouge)}
+.noeud.niv2 .n-nom,.noeud.niv3 .n-nom{font-weight:600;font-size:14px;color:var(--rouge)}
 .n-info{font-size:12px;color:var(--gris)}
 .n-ajout{border:1px dashed var(--guide);background:#fff;color:var(--ico);border-radius:8px;width:34px;height:34px;font-size:18px;flex:none}
 .n-corps{margin-left:14px;padding-left:12px;border-left:2px solid var(--guide)}
@@ -122,7 +122,7 @@ details[open]>summary>.chev{transform:rotate(90deg)}
   background:#fff;border:1px solid #EEF2F7}
 .eq:active{background:var(--bleu-c)}
 .eq .d{flex:1;min-width:0}
-.eq .l1{font-weight:600;font-size:15px}
+.eq .l1{font-weight:600;font-size:15px;color:var(--bleu)}
 .eq .l2{font-size:12.5px;color:var(--gris)}
 .chev-eq{color:#94A3B8;font-size:20px}
 .pastille{width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #CBD5E1;flex:none}
@@ -191,6 +191,7 @@ details[open]>summary>.chev{transform:rotate(90deg)}
 .fil-n{display:flex;align-items:center;gap:8px;padding:3px 0 3px calc(var(--i) * 18px);min-height:28px}
 .fil-c{width:12px;height:14px;border-left:2px solid #CBD5E1;border-bottom:2px solid #CBD5E1;border-bottom-left-radius:4px;margin-top:-10px;flex:none}
 .fil-site{font:600 14px var(--titre)}
+.fil-n:not(.fil-eq){color:var(--rouge)}
 .fil-eq b{color:var(--bleu)}
 .vide{color:var(--gris);text-align:center;padding:30px}
 
