@@ -1221,14 +1221,26 @@ async function dialogueLiens(){
     const liens = await Promise.all(entrees.map(([s]) => lienPour(s)));
     entrees.forEach(([s, lib], i) => {
       const ko = s === "" && sites.length > 1 && liens[i].length > 60000;
-      lignes.push(`<div class="lien-l"><div><b>${esc(lib)}</b><small>${Math.round(liens[i].length/1024)} Ko${liens[i].length > 60000 ? " · lien long : préférez un lien par site" : ""}</small></div>
-        <button class="btn sec" data-copie="${i}">Copier</button>${navigator.share ? `<button class="btn sec" data-partage="${i}">Partager</button>` : ""}</div>`);
+      lignes.push(`<div class="lien-l"><div><b>${esc(lib)}</b><small>${liens[i].length > 60000 ? "lien très long : préférez un lien par site" : "message avec bouton cliquable"}</small></div>
+        <button class="btn prim" data-copie="${i}">Copier le message</button>${navigator.share ? `<button class="btn sec" data-partage="${i}">Partager</button>` : ""}</div>`);
     });
     $("#zLiens").innerHTML = lignes.join("");
     document.querySelectorAll("[data-copie]").forEach(b => b.onclick = async () => {
-      const l = liens[+b.dataset.copie];
-      try { await navigator.clipboard.writeText(l); toast("Lien copié : collez-le dans un mail ou Teams"); }
-      catch(e){ prompt("Copiez ce lien :", l); }
+      const i = +b.dataset.copie, l = liens[i];
+      const nom = entrees[i][0] || S.lot.nom;
+      const nb = entrees[i][0] ? statsNoeud(IDX.sites.get(entrees[i][0])).t : S.rows.length;
+      // message prêt à coller : le long lien est caché derrière un bouton cliquable
+      const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#0F172A">
+        <p>Inventaire terrain à compléter : <b>${esc(nom)}</b> (${nb} équipements).</p>
+        <p><a href="${l}" style="display:inline-block;background:#1B6FE8;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">📋 Ouvrir l'inventaire ${esc(nom)}</a></p>
+        <p style="color:#64748B;font-size:13px">Touchez le bouton sur la tablette, avec du réseau. Une fois ouvert, l'inventaire fonctionne sans réseau.<br>Quand vous avez fini : bouton vert « Envoyer le retour ».</p></div>`;
+      const texte = `Inventaire terrain à compléter : ${nom} (${nb} équipements).\nOuvrir l'inventaire : ${l}`;
+      try {
+        await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([html], {type:"text/html"}), "text/plain": new Blob([texte], {type:"text/plain"})})]);
+        toast("Message copié : collez-le dans un mail ou Teams (Ctrl+V)", 3500);
+      } catch(e){
+        try { await navigator.clipboard.writeText(l); toast("Lien copié"); } catch(e2){ prompt("Copiez ce lien :", l); }
+      }
     });
     document.querySelectorAll("[data-partage]").forEach(b => b.onclick = () => {
       const i = +b.dataset.partage; navigator.share({title:"Inventaire terrain – " + (entrees[i][0] || S.lot.nom), text:"Ouvrez ce lien sur la tablette pour faire l'inventaire :", url:liens[i]}).catch(()=>{});
